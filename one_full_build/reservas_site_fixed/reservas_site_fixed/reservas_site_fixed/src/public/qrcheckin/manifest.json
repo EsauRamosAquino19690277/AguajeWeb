@@ -1,0 +1,6 @@
+{
+  "name": "QR Check-in Offline",
+  "short_name": "QRCheckin",
+  "start_url": "/qrcheckin/checkin.html",
+  "display": "standalone"
+}

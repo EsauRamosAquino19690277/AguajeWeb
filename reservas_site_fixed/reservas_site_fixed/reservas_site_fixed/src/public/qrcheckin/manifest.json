@@ -1,0 +1,9 @@
+{
+  "name": "QR Check-in Offline",
+  "short_name": "QRCheck-in",
+  "start_url": "/qrcheckin/checkin.html",
+  "display": "standalone",
+  "background_color": "#f6f6f6",
+  "theme_color": "#1b8f3a",
+  "icons": []
+}

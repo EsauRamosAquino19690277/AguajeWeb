@@ -1,0 +1,25 @@
+<!doctype html><html lang="es"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QR Check-in (offline)</title>
+<link rel="manifest" href="/qrcheckin/manifest.json"><meta name="theme-color" content="#1b8f3a">
+<style>
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,sans-serif;margin:0;background:#f6f6f6}
+header{background:#1b8f3a;color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center}
+main{padding:16px;max-width:960px;margin:0 auto}.card{background:#fff;border-radius:12px;box-shadow:0 4px 10px rgba(0,0,0,.06);padding:16px;margin:16px 0}
+.btn{border:0;border-radius:10px;padding:10px 14px;cursor:pointer}.btn-primary{background:#1b8f3a;color:#fff}.btn-outline{background:transparent;border:2px solid #1b8f3a;color:#1b8f3a}
+video{width:100%;border-radius:12px;background:#000}.muted{color:#666}.log{font:12px ui-monospace,Consolas,monospace;white-space:pre-wrap;background:#111;color:#0f0;border-radius:10px;padding:10px;height:120px;overflow:auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}.badge{display:inline-block;padding:4px 8px;border-radius:8px;background:#f0f0f0;margin-right:6px;font-size:12px}
+</style></head><body>
+<header><div>QR Check-in (offline)</div><div style="font-size:12px"><span class="badge" id="status-badge">offline</span><span class="badge" id="camera-badge">cam: n/a</span><button class="btn btn-outline" id="syncBtn">Sincronizar</button></div></header>
+<main>
+<section class="card"><h2>Escanear</h2><div class="grid">
+  <div><video id="preview" autoplay playsinline></video>
+    <div class="muted" style="margin-top:6px">Si tu navegador soporta <code>BarcodeDetector('qr_code')</code> lo usaremos; de lo contrario podrás subir foto o pegar el contenido.</div>
+    <div class="grid" style="margin-top:8px"><button class="btn btn-primary" id="startCam">Iniciar cámara</button><input type="file" id="fileInput" accept="image/*" class="btn btn-outline"></div>
+  </div>
+  <div><h3>Últimos registros</h3><ul id="recentList"></ul></div></div>
+</section>
+<section class="card"><h2>Detalles</h2><div id="details">—</div></section>
+<section class="card"><h2>Log</h2><div class="log" id="log"></div></section>
+</main>
+<script src="/qrcheckin/checkin.js" type="module"></script></body></html>
