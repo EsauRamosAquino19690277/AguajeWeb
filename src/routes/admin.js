@@ -26,6 +26,14 @@ const fileFilter = (req, file, cb) => {
 };
 const upload = multer({ storage, fileFilter, limits: { fileSize: 15 * 1024 * 1024 } });
 
+function parsePagination(req){
+  const allowed = [10,25,50,100];
+  const pageSize = allowed.includes(Number(req.query.pageSize)) ? Number(req.query.pageSize) : 10;
+  const page = Math.max(1, parseInt(req.query.page || '1', 10));
+  const offset = (page - 1) * pageSize;
+  return { page, pageSize, offset };
+}
+
 // ---- Auth mínima ----
 function requireAdmin(req, res, next) {
   if (req.session && req.session.isAdmin) return next();
@@ -47,15 +55,25 @@ router.get('/logout', (req, res) => { req.session.destroy(() => res.redirect('/'
 // ---- Dashboard ----
 // NO usamos r.activity_id. Juntamos reservation -> schedule_slot -> activity
 router.get('/', requireAdmin, (req, res) => {
+  const { page, pageSize } = parsePagination(req);
+  const total = db.prepare(`
+    SELECT COUNT(1) AS c
+    FROM reservation r
+    JOIN schedule_slot s ON s.id = r.slot_id
+    JOIN activity a ON a.id = s.activity_id
+  `).get().c || 0;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const offset = (currentPage - 1) * pageSize;
   const upcoming = db.prepare(`
     SELECT r.*, a.name AS act_name, s.start_at, s.end_at
     FROM reservation r
     JOIN schedule_slot s ON s.id = r.slot_id
     JOIN activity a ON a.id = s.activity_id
     ORDER BY s.start_at ASC
-    LIMIT 20
-  `).all();
-  res.render('admin/dashboard', { title: 'Admin - Panel', upcoming, dayjs });
+    LIMIT ? OFFSET ?
+  `).all(pageSize, offset);
+  res.render('admin/dashboard', { title: 'Admin - Panel', upcoming, dayjs, page: currentPage, pageSize, totalPages, total });
 });
 
 // ---- Ajustes del sitio ----
@@ -69,6 +87,7 @@ router.post('/ajustes', requireAdmin, upload.single('logo_file'), (req, res) => 
     facebook_url = '',
     instagram_url = '',
     tiktok_url = '',
+    survey_url = '',
     privacy_text = '',
     address = '',
     maps_embed_url = ''
@@ -91,28 +110,29 @@ router.post('/ajustes', requireAdmin, upload.single('logo_file'), (req, res) => 
              navbar_color = ?,
              phone = ?,
              facebook_url = ?,
-             instagram_url = ?,
-             tiktok_url = ?,
-             privacy_text = ?,
-             address = ?,
-             maps_embed_url = ?,
+      instagram_url = ?,
+      tiktok_url = ?,
+      survey_url = ?,
+      privacy_text = ?,
+      address = ?,
+      maps_embed_url = ?,
              logo_url = COALESCE(NULLIF(?, ''), logo_url)
        WHERE id = 'default'
     `).run(
       title, navbar_color, phone,
       facebook_url, instagram_url, tiktok_url,
-      privacy_text, address, maps,
+      survey_url, privacy_text, address, maps,
       logo_url
     );
   } else {
     db.prepare(`
       INSERT INTO site_settings
-      (id, title, navbar_color, phone, facebook_url, instagram_url, tiktok_url, privacy_text, address, maps_embed_url, logo_url)
-      VALUES ('default', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (id, title, navbar_color, phone, facebook_url, instagram_url, tiktok_url, survey_url, privacy_text, address, maps_embed_url, logo_url)
+      VALUES ('default', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       title, navbar_color, phone,
       facebook_url, instagram_url, tiktok_url,
-      privacy_text, address, maps, logo_url
+      survey_url, privacy_text, address, maps, logo_url
     );
   }
 
@@ -236,6 +256,35 @@ router.post('/publicaciones/:id/delete', requireAdmin, (req,res)=>{
   res.redirect('/admin/publicaciones');
 });
 
+// ---- Publicaciones de turistas ----
+router.get('/turistas', requireAdmin, (req, res) => {
+  const status = ['pending','approved','denied'].includes(String(req.query.status)) ? req.query.status : 'pending';
+  const { page, pageSize } = parsePagination(req);
+  const total = db.prepare('SELECT COUNT(1) AS c FROM traveler_post WHERE status = ?').get(status).c || 0;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const offset = (currentPage - 1) * pageSize;
+  const list = db.prepare(`
+    SELECT *
+      FROM traveler_post
+     WHERE status = ?
+     ORDER BY datetime(created_at) DESC
+     LIMIT ? OFFSET ?
+  `).all(status, pageSize, offset).map(p => ({
+    ...p,
+    media: (() => { try { return JSON.parse(p.media_json || '[]'); } catch { return []; } })()
+  }));
+  res.render('admin/tourists', { title: 'Admin - Turistas', list, status, page: currentPage, pageSize, total, totalPages, dayjs });
+});
+
+router.post('/turistas/:id/status', requireAdmin, (req, res) => {
+  const allowed = ['approved', 'denied', 'pending'];
+  const newStatus = allowed.includes(req.body.status) ? req.body.status : 'pending';
+  db.prepare('UPDATE traveler_post SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+    .run(newStatus, req.params.id);
+  res.redirect('back');
+});
+
 // ---- Actividades ----
 router.get('/actividades', requireAdmin, (req, res) => {
   const acts = db.prepare('SELECT * FROM activity ORDER BY created_at DESC').all();
@@ -280,14 +329,25 @@ router.post('/slots/:slotId/delete', requireAdmin, (req, res) => {
 // ---- Reservas ----
 // (Todas las consultas obtienen la actividad a partir del slot)
 router.get('/reservas', requireAdmin, (req, res) => {
+  const { page, pageSize } = parsePagination(req);
+  const total = db.prepare(`
+    SELECT COUNT(1) AS c
+    FROM reservation r
+    JOIN schedule_slot s ON s.id = r.slot_id
+    JOIN activity a ON a.id = s.activity_id
+  `).get().c || 0;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const offset = (currentPage - 1) * pageSize;
   const list = db.prepare(`
     SELECT r.*, a.name AS act_name, s.start_at, s.end_at
     FROM reservation r
     JOIN schedule_slot s ON s.id = r.slot_id
     JOIN activity a ON a.id = s.activity_id
     ORDER BY s.start_at DESC
-  `).all();
-  res.render('admin/reservations', { title: 'Admin - Reservas', list, dayjs });
+    LIMIT ? OFFSET ?
+  `).all(pageSize, offset);
+  res.render('admin/reservations', { title: 'Admin - Reservas', list, dayjs, page: currentPage, pageSize, total, totalPages });
 });
 
 router.get('/reservas/:id', requireAdmin, (req, res) => {

@@ -2,6 +2,36 @@
 import express from 'express';
 import { db, id } from '../db.js';
 import dayjs from 'dayjs';
+import multer from 'multer';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => cb(null, path.join(__dirname, '..', 'public', 'uploads')),
+  filename: (req, file, cb) => {
+    const unique = Date.now() + '-' + Math.round(Math.random() * 1e9);
+    const safe = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const ext = path.extname(safe) || '';
+    cb(null, unique + ext.toLowerCase());
+  }
+});
+
+const mediaFilter = (req, file, cb) => {
+  (/image\//.test(file.mimetype) || /video\//.test(file.mimetype)) ? cb(null, true) : cb(new Error('Tipo no permitido'));
+};
+
+const uploadTraveler = multer({ storage, fileFilter: mediaFilter, limits: { fileSize: 15 * 1024 * 1024 } });
+
+function getPagination(req){
+  const allowed = [10,25,50,100];
+  const pageSize = allowed.includes(Number(req.query.pageSize)) ? Number(req.query.pageSize) : 10;
+  const page = Math.max(1, parseInt(req.query.page || '1', 10));
+  const offset = (page - 1) * pageSize;
+  return { page, pageSize, offset };
+}
 
 const router = express.Router();
 
@@ -35,13 +65,20 @@ router.get('/', (req, res) => {
 
 // LISTADO PUBLICACIONES
 router.get('/publicaciones', (req, res) => {
+  const { page, pageSize } = getPagination(req);
+  const total = db.prepare(`SELECT COUNT(1) AS c FROM publication WHERE published = 1`).get().c || 0;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const offset = (currentPage - 1) * pageSize;
   const pubs = db.prepare(
     `SELECT *
        FROM publication
       WHERE published = 1
-      ORDER BY created_at DESC`
-  ).all();
-  res.render('publications', { title: 'Publicidad', pubs });
+      ORDER BY created_at DESC
+      LIMIT ? OFFSET ?`
+  ).all(pageSize, offset);
+
+  res.render('publications', { title: 'Publicidad', pubs, page: currentPage, pageSize, total, totalPages });
 });
 
 // LISTADO ACTIVIDADES
@@ -222,6 +259,62 @@ router.post('/contacto', (req, res) => {
   db.prepare('INSERT INTO contact_message (id, name, email, message) VALUES (?, ?, ?, ?)')
     .run(id(), name || '', email || '', message || '');
   res.render('contacto', { title: 'Contacto', sent: true });
+});
+
+// --- TURISTAS ---
+router.get('/turistas', (req, res) => {
+  const { page, pageSize } = getPagination(req);
+  const total = db.prepare('SELECT COUNT(1) AS c FROM traveler_post WHERE status = ?').get('approved').c || 0;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const offset = (currentPage - 1) * pageSize;
+  const posts = db.prepare(`
+    SELECT *
+      FROM traveler_post
+     WHERE status = ?
+     ORDER BY datetime(created_at) DESC
+     LIMIT ? OFFSET ?
+  `).all('approved', pageSize, offset).map(p => ({
+    ...p,
+    media: (() => { try { return JSON.parse(p.media_json || '[]'); } catch { return []; } })()
+  }));
+  res.render('tourists', { title: 'Turistas', posts, page: currentPage, pageSize, total, totalPages, dayjs });
+});
+
+router.get('/turistas/publicar', (req, res) => {
+  res.render('tourist_publish', { title: 'Publicar', submitted: false, error: null });
+});
+
+router.post('/turistas/publicar', uploadTraveler.array('media_files', 8), (req, res) => {
+  const { name = '', title = '', description = '' } = req.body;
+  if (!title.trim()) {
+    return res.render('tourist_publish', {
+      title: 'Publicar',
+      submitted: false,
+      error: 'El título es obligatorio.'
+    });
+  }
+
+  const media = [];
+  (req.files || []).forEach(f => {
+    media.push({
+      url: '/uploads/' + f.filename,
+      type: f.mimetype.startsWith('video') ? 'video' : 'image'
+    });
+  });
+
+  db.prepare(`
+    INSERT INTO traveler_post (id, user_name, title, description, media_json, status)
+    VALUES (?, ?, ?, ?, ?, 'pending')
+  `).run(id(), name || 'Anónimo', title.trim(), description || '', JSON.stringify(media));
+
+  res.render('tourist_publish', { title: 'Publicar', submitted: true, error: null });
+});
+
+router.get('/turistas/encuesta', (req, res) => {
+  const surveyUrl = res.locals?.site?.survey_url || '';
+  if (surveyUrl) return res.redirect(surveyUrl);
+  res.render('tourist_survey', { title: 'Responder encuesta' });
 });
 
 export default router;

@@ -46,6 +46,7 @@ app.use((req,res,next)=>{
       facebook_url: row.facebook_url || '',
       instagram_url: row.instagram_url || '',
       tiktok_url: row.tiktok_url || '',
+      survey_url: row.survey_url || '',
       privacy_text: row.privacy_text || '',
       address: row.address || '',
       maps_embed_url: row.maps_embed_url || ''

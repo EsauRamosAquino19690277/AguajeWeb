@@ -10,6 +10,17 @@ export const db = new Database(path.join(__dirname, '..', 'data.sqlite'));
 
 export function id(){ return randomUUID(); }
 
+function addColumnIfMissing(table, column, definition){
+  try {
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name);
+    if(!cols.includes(column)){
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    }
+  } catch (e) {
+    console.error(`No se pudo agregar la columna ${column} a ${table}:`, e.message);
+  }
+}
+
 
 export function initDb(){
   db.exec(`
@@ -61,6 +72,16 @@ export function initDb(){
       published INTEGER DEFAULT 1,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
+    CREATE TABLE IF NOT EXISTS traveler_post (
+      id TEXT PRIMARY KEY,
+      user_name TEXT,
+      title TEXT,
+      description TEXT,
+      media_json TEXT,
+      status TEXT DEFAULT 'pending',
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
     CREATE TABLE IF NOT EXISTS reservation (
       id TEXT PRIMARY KEY,
       slot_id TEXT,
@@ -107,6 +128,7 @@ export function initDb(){
       privacy_text TEXT,
       address TEXT,
       maps_embed_url TEXT,
+      survey_url TEXT,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
     CREATE TABLE IF NOT EXISTS page (
@@ -124,6 +146,7 @@ export function initDb(){
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
   `);
+  addColumnIfMissing('site_settings', 'survey_url', 'TEXT');
 }
 
 export function releaseCapacity(slotId, qty){

@@ -43,6 +43,12 @@
         <input class="form-control" name="tiktok_url" value="<%= s.tiktok_url || '' %>">
       </div>
 
+      <div class="col-md-6">
+        <label class="form-label">Link a encuesta de Google</label>
+        <input class="form-control" name="survey_url" value="<%= s.survey_url || '' %>" placeholder="https://forms.gle/...">
+        <div class="form-text">Se usará en el botón "Responder encuesta" dentro de Turistas.</div>
+      </div>
+
       <div class="col-12">
         <label class="form-label">Texto de privacidad (footer)</label>
         <textarea class="form-control" name="privacy_text" rows="2"><%= s.privacy_text || '' %></textarea>

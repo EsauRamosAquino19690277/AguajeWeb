@@ -27,12 +27,33 @@
   <div class="col-md-3"><a class="btn btn-light w-100" href="/admin/encuestas">Encuestas</a></div>
 </div>
 <div class="row g-3 mb-3">
+  <div class="col-md-3"><a class="btn btn-light w-100" href="/admin/turistas">Turistas</a></div>
   <div class="col-md-3"><a class="btn btn-light w-100" href="/admin/ajustes">Ajustes</a></div>
   <div class="col-md-3"><a class="btn btn-light w-100" href="/admin/paginas">Páginas</a></div>
   <div class="col-md-3"><a class="btn btn-light w-100" href="/admin/contactos">Contactos</a></div>
-  <a class="btn btn-success w-100" href="/admin/historial">Historial</a>
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-md-3"><a class="btn btn-success w-100" href="/admin/historial">Historial</a></div>
 </div>
 <h5>Próximas reservas</h5>
+<div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+  <form class="d-flex align-items-center gap-2" method="get">
+    <input type="hidden" name="page" value="1">
+    <label class="form-label m-0">Por página</label>
+    <select class="form-select form-select-sm" name="pageSize" onchange="this.form.submit()">
+      <% [10,25,50,100].forEach(size => { %>
+        <option value="<%= size %>" <%= Number(pageSize)===size?'selected':'' %>><%= size %></option>
+      <% }) %>
+    </select>
+  </form>
+  <div class="d-flex align-items-center gap-2">
+    <span class="text-muted small">Página <strong><%= page %></strong> de <strong><%= totalPages %></strong></span>
+    <div class="btn-group btn-group-sm" role="group">
+      <a class="btn btn-outline-secondary <%= page<=1?'disabled':'' %>" href="?page=<%= Math.max(1,page-1) %>&pageSize=<%= pageSize %>">Anterior</a>
+      <a class="btn btn-outline-secondary <%= page>=totalPages?'disabled':'' %>" href="?page=<%= Math.min(totalPages,page+1) %>&pageSize=<%= pageSize %>">Siguiente</a>
+    </div>
+  </div>
+</div>
 <table class="table table-sm">
   <thead><tr><th>Fecha</th><th>Actividad</th><th>Titular</th><th>Tel</th><th>Personas</th><th>Estado</th></tr></thead>
   <tbody>
